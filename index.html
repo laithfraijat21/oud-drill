@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#121016">
+<title>Oud Drill</title>
+<style>
+:root{--bg:#121016;--card:#1B1820;--card2:#221E28;--line:rgba(255,255,255,.08);--ink:#F3EBDD;--mute:#9A9198;--gold:#E7B66B;--g:#57D9A3;--y:#E7B66B;--r:#FF6747;--v:#C9A0FF}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 18px 40px;display:flex;flex-direction:column;gap:14px;min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+h1{font:400 2.1em/1 Georgia,"Times New Roman",serif;margin:0}
+.sub{color:var(--mute);font-size:.85em;margin-top:4px}
+.streak{font-size:.8em;color:var(--gold);font-weight:700;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.stage{min-height:330px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
+.eyebrow{font-size:.72em;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);font-weight:700}
+.target{font:400 5.2em/1 Georgia,"Times New Roman",serif;min-height:1em}
+.target small{font-size:.38em;color:var(--mute);margin-left:4px}
+.win{width:70%;height:6px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden}
+.win i{display:block;height:100%;width:0;background:var(--v)}
+.meter{position:relative;width:100%;height:44px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.meter .zone{position:absolute;left:45%;width:10%;top:0;bottom:0;background:rgba(87,217,163,.16)}
+.meter .zone2{position:absolute;left:37.5%;width:25%;top:0;bottom:0;background:rgba(231,182,107,.07)}
+.meter .mid{position:absolute;left:50%;top:6px;bottom:6px;width:1px;background:rgba(255,255,255,.25)}
+.meter .needle{position:absolute;top:4px;bottom:4px;width:6px;margin-left:-3px;left:50%;border-radius:3px;background:var(--mute);transition:left .25s cubic-bezier(.2,.8,.2,1),opacity .2s;opacity:0}
+.meter .needle.on{opacity:1}.needle.g{background:var(--g)}.needle.y{background:var(--y)}.needle.r{background:var(--r)}
+.scale{display:flex;justify-content:space-between;width:100%;font-size:.68em;color:var(--mute);margin-top:-6px;padding:0 2px}
+.verdict{font-size:1.15em;font-weight:700;min-height:1.5em}
+.verdict.g{color:var(--g)}.verdict.y{color:var(--y)}.verdict.r{color:var(--r)}.verdict.m{color:var(--mute)}
+.heard{font-size:.8em;color:var(--mute);min-height:1.2em;font-variant-numeric:tabular-nums}
+.go{background:var(--v);color:#1A0F24;border:0;border-radius:14px;padding:14px 26px;font-weight:800;font-size:1.05em;letter-spacing:.03em}
+.go.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.prog{font-size:.8em;color:var(--mute);font-variant-numeric:tabular-nums}
+.settings h2,.history h2{font-size:.78em;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin:0 0 10px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:.9em}
+.opt:first-of-type{border-top:0}
+.seg{display:inline-flex;background:var(--card2);border-radius:10px;padding:2px;flex-wrap:wrap}
+.seg button{border:0;background:none;border-radius:8px;padding:6px 10px;font-weight:700;font-size:.85em;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.notes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.notes button{border:1px solid var(--line);background:var(--card2);border-radius:999px;padding:6px 11px;font-size:.85em;font-weight:700;color:var(--mute)}
+.notes button[aria-pressed=true]{border-color:var(--v);color:var(--ink);background:rgba(201,160,255,.14)}
+.hint{font-size:.78em;color:var(--mute);margin:8px 0 0}
+table{width:100%;border-collapse:collapse;font-size:.88em;font-variant-numeric:tabular-nums}
+td,th{padding:7px 4px;border-top:1px solid var(--line);text-align:left}
+th{font-size:.75em;color:var(--mute);font-weight:700;border-top:0}
+td.n{font-weight:800}
+.tend{font-size:.85em}
+.big{font:400 3.4em/1 Georgia,serif}
+.err{color:#FF8F7A;font-size:.85em}
+[hidden]{display:none!important}
+.days{display:flex;gap:4px;align-items:flex-end;height:60px;margin-top:6px}
+.days i{flex:1;border-radius:3px 3px 0 0;background:var(--v);opacity:.75;min-height:2px}
+.scorebig{font:400 4.6em/1 Georgia,serif;text-align:center;color:var(--v);margin-top:6px}
+.scorebig span{font-size:.3em;color:var(--mute)}
+.chart{width:100%;height:auto;display:block}
+.chart .grid{stroke:rgba(255,255,255,.07)}.chart .gl{fill:var(--mute);font-size:8px;text-anchor:end}
+.chart .ln{fill:none;stroke:var(--v);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.chart .dot{fill:var(--bg);stroke:var(--v);stroke-width:2}
+.foot{font-size:.72em;color:var(--mute);text-align:center}
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <div><h1>Oud Drill</h1><div class="sub">See the note, play it, see how close you were.</div></div>
+    <div class="streak" id="streak"></div>
+  </header>
+
+  <section class="card stage" aria-live="polite">
+    <div class="eyebrow" id="eyebrow">Ready</div>
+    <div class="target" id="target">🎵</div>
+    <div class="win" id="win" hidden><i id="winbar"></i></div>
+    <div class="meter" id="meter"><div class="zone2"></div><div class="zone"></div><div class="mid"></div><div class="needle" id="needle"></div></div>
+    <div class="scale"><span>−50¢ flat</span><span>in tune</span><span>sharp +50¢</span></div>
+    <div class="verdict" id="verdict"></div>
+    <div class="heard" id="heard"></div>
+    <div class="row">
+      <button class="go" id="go" type="button">Start drill</button>
+      <button class="go ghost" id="stop" type="button" hidden>Stop</button>
+    </div>
+    <div class="prog" id="prog"></div>
+    <div class="err" id="err" hidden></div>
+  </section>
+
+  <section class="card" id="summary" hidden></section>
+
+  <section class="card settings">
+    <h2>Settings</h2>
+    <div class="opt"><span>Notes per drill</span><div class="seg" id="optCount"></div></div>
+    <div class="opt"><span>Time to play</span><div class="seg" id="optWin"></div></div>
+    <div class="opt"><span>Say the note aloud</span><div class="seg" id="optSpeak"></div></div>
+    <div class="opt"><span>Reference La</span><div class="seg" id="optRef"></div></div>
+    <div class="opt" style="display:block"><span>Notes to practise</span><div class="notes" id="notes"></div>
+      <p class="hint">Score: 100 points per note within ±5¢, dropping to 0 at ±50¢; missed or wrong notes score 0. Any octave counts. ½♭ = half-flat (quarter tone), judged against the real quarter-tone pitch.</p></div>
+  </section>
+
+  <section class="card history" id="history" hidden></section>
+  <p class="foot">Microphone audio stays on this device. Results are saved in this browser only.</p>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  // Notes: semitone offset from Do (C). Quarter tones use .5.
+  const ALL = [
+    ["Do", 0], ["Re", 2], ["Mi", 4], ["Fa", 5], ["Sol", 7], ["La", 9], ["Si", 11],
+    ["Si♭", 10], ["Mi♭", 3], ["La♭", 8], ["Fa♯", 6], ["Do♯", 1],
+    ["Mi ½♭", 3.5], ["Si ½♭", 10.5], ["La ½♭", 8.5], ["Fa ½♯", 5.5],
+  ];
+  const SPEAK = { "Do": "do", "Re": "ré", "Mi": "mi", "Fa": "fa", "Sol": "sol", "La": "la", "Si": "si", "♭": " bémol", "♯": " dièse", "½♭": " demi-bémol", "½♯": " demi-dièse" };
+  const speakName = (n) => { const [b, m] = n.split(" "); if (m) return SPEAK[b] + SPEAK[m]; const acc = n.slice(-1); return (SPEAK[acc] && acc !== n[0]) ? SPEAK[n.slice(0, -1)] + SPEAK[acc] : SPEAK[n]; };
+  const DEF_NOTES = ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si♭", "Si"];
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem("oud." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem("oud." + k, JSON.stringify(v)); } catch {} },
+  };
+  const cfg = Object.assign({ count: 10, win: 1.5, speak: true, ref: 440, notes: DEF_NOTES }, store.get("cfg", {}));
+  const saveCfg = () => store.set("cfg", cfg);
+
+  /* ---------- settings UI ---------- */
+  function seg(el, opts, key, fmt) {
+    el.innerHTML = "";
+    for (const v of opts) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = fmt ? fmt(v) : v;
+      b.setAttribute("aria-pressed", cfg[key] === v);
+      b.onclick = () => { cfg[key] = v; saveCfg(); seg(el, opts, key, fmt); };
+      el.appendChild(b);
+    }
+  }
+  seg($("optCount"), [5, 10, 20], "count");
+  seg($("optWin"), [1, 1.5, 2, 3], "win", (v) => v + "s");
+  seg($("optSpeak"), [true, false], "speak", (v) => (v ? "On" : "Off"));
+  seg($("optRef"), [440, 442, 432], "ref", (v) => v + " Hz");
+  function drawNotes() {
+    const el = $("notes"); el.innerHTML = "";
+    for (const [n] of ALL) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = n;
+      b.setAttribute("aria-pressed", cfg.notes.includes(n));
+      b.onclick = () => { cfg.notes = cfg.notes.includes(n) ? cfg.notes.filter((x) => x !== n) : [...cfg.notes, n]; if (!cfg.notes.length) cfg.notes = [n]; saveCfg(); drawNotes(); };
+      el.appendChild(b);
+    }
+  }
+  drawNotes();
+
+  /* ---------- pitch detection ---------- */
+  function detect(buf, sr) {
+    let n = buf.length, rms = 0;
+    for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / n);
+    if (rms < 0.006) return { hz: 0, rms };
+    const minLag = Math.floor(sr / 1100), maxLag = Math.min(n >> 1, Math.floor(sr / 60));
+    const N = n - maxLag;
+    const c = new Float32Array(maxLag + 2);
+    let e0 = 0; for (let i = 0; i < N; i++) e0 += buf[i] * buf[i];
+    for (let lag = minLag; lag <= maxLag + 1; lag++) {
+      let s = 0, e1 = 0;
+      for (let i = 0; i < N; i++) { const b = buf[i + lag]; s += buf[i] * b; e1 += b * b; }
+      c[lag] = s / (Math.sqrt(e0 * e1) || 1); // normalised correlation
+    }
+    let d = minLag; while (d < maxLag && c[d] > c[d + 1]) d++;
+    let best = -1, pos = -1;
+    for (let i = d; i <= maxLag; i++) if (c[i] > best) { best = c[i]; pos = i; }
+    if (pos <= minLag || best < 0.6) return { hz: 0, rms };
+    for (let i = d + 1; i < pos; i++) if (c[i] > 0.92 * best && c[i] >= c[i - 1] && c[i] >= c[i + 1]) { pos = i; break; }
+    const y1 = c[pos - 1], y2 = c[pos], y3 = c[pos + 1];
+    const den = y1 + y3 - 2 * y2, shift = den ? (y1 - y3) / (2 * den) : 0;
+    return { hz: sr / (pos + shift), rms, clarity: best };
+  }
+  const NAMES12 = ["Do", "Do♯", "Re", "Mi♭", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "Si♭", "Si"];
+  const nearest = (hz) => { const m = 69 + 12 * Math.log2(hz / cfg.ref), r = Math.round(m); return NAMES12[((r % 12) + 12) % 12]; };
+  // cents from target, any octave, wrapped to [-600, 600)
+  const centsOff = (hz, semi) => {
+    const targetC = 440 * Math.pow(2, (semi - 9) / 12) * (cfg.ref / 440); // Do4..Si4 frequency
+    let c = 1200 * Math.log2(hz / targetC);
+    c = ((c % 1200) + 1200) % 1200; if (c >= 600) c -= 1200;
+    return c;
+  };
+
+  /* ---------- audio ---------- */
+  let ac, an, stream, buf;
+  async function openMic() {
+    if (stream) return;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ac.createMediaStreamSource(stream);
+    an = ac.createAnalyser(); an.fftSize = 4096; src.connect(an);
+    buf = new Float32Array(an.fftSize);
+  }
+  function closeMic() {
+    stream?.getTracks().forEach((t) => t.stop()); stream = null;
+    try { ac?.close(); } catch {} ac = null;
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function say(text) {
+    return new Promise((res) => {
+      if (!cfg.speak || !window.speechSynthesis) return res();
+      const u = new SpeechSynthesisUtterance(text);
+      const v = speechSynthesis.getVoices().find((v) => /^fr/i.test(v.lang)) || speechSynthesis.getVoices().find((v) => /^it/i.test(v.lang));
+      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "fr-FR";
+      u.rate = 1.05; let done = false; const fin = () => { if (!done) { done = true; res(); } };
+      u.onend = fin; u.onerror = fin; setTimeout(fin, 1800);
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    });
+  }
+  let ctxBeep;
+  function beep(f, d) { try { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + 0.02); } catch {} }
+
+  // Listen for one pluck: wait up to `win` s for an onset, then grade the steady part just after it.
+  async function listen(win, onTick) {
+    const sr = ac.sampleRate, start = performance.now();
+    let floor = 0.004, lev = 0, onset = null; const pitches = [];
+    // measure the current level (room noise, or a string still ringing) for a moment
+    for (let i = 0; i < 4; i++) { an.getFloatTimeDomainData(buf); let r = 0; for (const x of buf) r += x * x; lev += Math.sqrt(r / buf.length) / 4; await sleep(16); }
+    floor = Math.max(floor, lev);
+    while (true) {
+      await new Promise(requestAnimationFrame);
+      const t = (performance.now() - start) / 1000;
+      an.getFloatTimeDomainData(buf);
+      const { hz, rms } = detect(buf, sr);
+      if (!onset) {
+        onTick(Math.min(1, t / win));
+        // a pluck = a sudden jump above the recent level
+        if (rms > Math.max(0.012, lev * 2.2)) onset = performance.now();
+        else if (t > win) return null;
+        lev = lev * 0.85 + rms * 0.15;
+      } else {
+        const since = performance.now() - onset;
+        if (since > 70 && hz > 60 && hz < 1100) pitches.push(hz);
+        if (since > 520 || (rms < 0.006 && since > 250)) break;
+      }
+    }
+    if (pitches.length < 3) return { hz: 0 };
+    // keep the most consistent cluster (drop octave slips), then median
+    pitches.sort((a, b) => a - b);
+    const med = pitches[pitches.length >> 1];
+    const keep = pitches.filter((p) => Math.abs(1200 * Math.log2(p / med)) < 60);
+    return { hz: keep[keep.length >> 1] };
+  }
+
+  /* ---------- scoring ---------- */
+  // 100 points within ±5¢, falling to 0 at ±50¢. A wrong note or no note = 0.
+  const noteScore = (c) => (c == null || Math.abs(c) > 100) ? 0 : Math.round(Math.max(0, 100 - Math.max(0, Math.abs(c) - 5) * 100 / 45));
+
+  /* ---------- drill ---------- */
+  let running = false;
+  function needle(c) {
+    const n = $("needle");
+    if (c == null) { n.className = "needle"; return; }
+    const cls = Math.abs(c) <= 10 ? "g" : Math.abs(c) <= 25 ? "y" : "r";
+    n.style.left = 50 + Math.max(-50, Math.min(50, c)) + "%";
+    n.className = "needle on " + cls;
+    return cls;
+  }
+  function pickSeq(count) {
+    const pool = ALL.filter(([n]) => cfg.notes.includes(n));
+    const seq = []; let last = null;
+    for (let i = 0; i < count; i++) { let p; do { p = pool[Math.floor(Math.random() * pool.length)]; } while (pool.length > 1 && p === last); seq.push(p); last = p; }
+    return seq;
+  }
+  async function run() {
+    $("err").hidden = true; $("summary").hidden = true;
+    try { await openMic(); } catch (e) {
+      $("err").hidden = false;
+      $("err").textContent = `Couldn't use the microphone (${e.name}). Allow microphone access for this page in your browser settings, then try again.`;
+      return;
+    }
+    if (ac.state === "suspended") await ac.resume();
+    running = true; $("go").hidden = true; $("stop").hidden = false;
+    const seq = pickSeq(cfg.count), res = [];
+    for (let i = 0; i < seq.length && running; i++) {
+      const [name, semi] = seq[i];
+      $("prog").textContent = `Note ${i + 1} of ${seq.length}`;
+      $("eyebrow").textContent = "Play"; $("target").textContent = name;
+      $("verdict").textContent = ""; $("verdict").className = "verdict"; $("heard").textContent = ""; needle(null);
+      await say(speakName(name));
+      if (!running) break;
+      await sleep(cfg.speak ? 150 : 350);
+      beep(880, 0.06);
+      $("win").hidden = false; $("winbar").style.width = "0";
+      const r = await listen(cfg.win, (f) => { $("winbar").style.width = (100 - f * 100) + "%"; });
+      $("win").hidden = true;
+      if (!running) break;
+      if (!r) { $("verdict").textContent = "Too slow — no note heard"; $("verdict").className = "verdict m"; $("heard").textContent = "+0 pts"; res.push({ name, miss: true }); }
+      else if (!r.hz) { $("verdict").textContent = "Couldn't read that note — pluck a little louder"; $("verdict").className = "verdict m"; res.push({ name, miss: true }); }
+      else {
+        const c = Math.round(centsOff(r.hz, semi));
+        const cls = needle(c);
+        const word = Math.abs(c) <= 10 ? "In tune" : c > 0 ? "Sharp" : "Flat";
+        if (Math.abs(c) > 100) {
+          $("verdict").textContent = `Wrong note — that was ${nearest(r.hz)}`; $("verdict").className = "verdict r";
+        } else { $("verdict").textContent = `${word} ${c > 0 ? "+" : ""}${c}¢`; $("verdict").className = "verdict " + cls; }
+        $("heard").textContent = `+${noteScore(c)} pts · heard ${r.hz.toFixed(1)} Hz (${nearest(r.hz)})`;
+        res.push({ name, c });
+      $("prog").textContent = `Note ${i + 1} of ${seq.length} · score so far ${Math.round(res.reduce((a, x) => a + noteScore(x.c), 0) / res.length)}`;
+      }
+      await sleep(1300);
+    }
+    const wasRunning = running;
+    running = false; $("go").hidden = false; $("stop").hidden = true; $("prog").textContent = ""; $("win").hidden = true;
+    $("eyebrow").textContent = "Ready"; $("target").textContent = "🎵"; $("verdict").textContent = ""; $("heard").textContent = ""; needle(null);
+    if (wasRunning && res.length) finish(res);
+    closeMic();
+  }
+  $("go").onclick = () => { run(); };
+  $("stop").onclick = () => { running = false; try { speechSynthesis.cancel(); } catch {} };
+
+  /* ---------- results ---------- */
+  const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  function finish(res) {
+    const hit = res.filter((r) => r.c != null && Math.abs(r.c) <= 100);
+    const avg = hit.length ? hit.reduce((a, r) => a + Math.abs(r.c), 0) / hit.length : null;
+    const inTune = hit.filter((r) => Math.abs(r.c) <= 10).length;
+    const by = {};
+    for (const r of res) { (by[r.name] ||= []).push(r); }
+    const score = Math.round(res.reduce((a, r) => a + noteScore(r.c), 0) / res.length);
+    const hist = store.get("hist", {});
+    const prevBest = Math.max(-1, ...Object.values(hist).flatMap((d) => (d.scores || []).map((x) => x.s)));
+    const k = todayKey(), prev = hist[k] || { drills: 0, notes: 0, inTune: 0, absSum: 0, graded: 0, by: {} };
+    prev.drills++; (prev.scores ||= []).push({ s: score, n: res.length, t: Date.now() }); prev.notes += res.length; prev.inTune += inTune; prev.absSum += hit.reduce((a, r) => a + Math.abs(r.c), 0); prev.graded += hit.length;
+    for (const r of hit) { const b = (prev.by[r.name] ||= { n: 0, sum: 0, abs: 0 }); b.n++; b.sum += r.c; b.abs += Math.abs(r.c); }
+    hist[k] = prev; store.set("hist", hist);
+    const rows = Object.entries(by).map(([n, rs]) => {
+      const g = rs.filter((r) => r.c != null && Math.abs(r.c) <= 100);
+      if (!g.length) return `<tr><td class="n">${n}</td><td>—</td><td class="tend">missed</td></tr>`;
+      const s = g.reduce((a, r) => a + r.c, 0) / g.length, ab = g.reduce((a, r) => a + Math.abs(r.c), 0) / g.length;
+      const t = Math.abs(s) <= 8 ? "centred" : s > 0 ? `tends sharp (+${Math.round(s)}¢)` : `tends flat (${Math.round(s)}¢)`;
+      return `<tr><td class="n">${n}</td><td>${Math.round(ab)}¢</td><td class="tend">${t}</td></tr>`;
+    }).join("");
+    $("summary").hidden = false;
+    $("summary").innerHTML = `<div class="eyebrow">Drill complete</div>
+      <div class="scorebig">${score}<span>/100</span></div>
+      <div class="prog" style="text-align:center">${prevBest < 0 ? "Your first score" : score > prevBest ? "🏆 New personal best!" : `Personal best: ${prevBest}`}</div>
+      <div class="row" style="justify-content:space-around;margin:12px 0">
+        <div><div class="big">${inTune}<span style="font-size:.4em;color:var(--mute)">/${res.length}</span></div><div class="prog">within ±10¢</div></div>
+        <div><div class="big">${avg == null ? "—" : Math.round(avg) + "¢"}</div><div class="prog">average miss</div></div>
+      </div>
+      <table><tr><th>Note</th><th>Avg off</th><th>Tendency</th></tr>${rows}</table>`;
+    drawHistory();
+  }
+  function drawHistory() {
+    const hist = store.get("hist", {}), keys = Object.keys(hist).sort();
+    // streak
+    let s = 0; const d = new Date();
+    const key = (x) => x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+    if (!hist[key(d)]) d.setDate(d.getDate() - 1);
+    while (hist[key(d)]) { s++; d.setDate(d.getDate() - 1); }
+    $("streak").textContent = s ? `🔥 ${s}-day streak` : "";
+    if (!keys.length) { $("history").hidden = true; return; }
+    const tot = {};
+    for (const k of keys) for (const [n, b] of Object.entries(hist[k].by || {})) { const t = (tot[n] ||= { n: 0, sum: 0, abs: 0 }); t.n += b.n; t.sum += b.sum; t.abs += b.abs; }
+    const worst = Object.entries(tot).filter(([, t]) => t.n >= 3 && t.abs / t.n > 10).sort((a, b) => b[1].abs / b[1].n - a[1].abs / a[1].n).slice(0, 3)
+      .map(([n, t]) => `${n} ${t.sum / t.n > 0 ? "+" : ""}${Math.round(t.sum / t.n)}¢`).join(" · ");
+    // daily average score, last 30 days that have drills
+    const pts = keys.filter((k) => (hist[k].scores || []).length).slice(-30)
+      .map((k) => ({ k, avg: hist[k].scores.reduce((a, x) => a + x.s, 0) / hist[k].scores.length, best: Math.max(...hist[k].scores.map((x) => x.s)) }));
+    const all = keys.flatMap((k) => (hist[k].scores || []).map((x) => x.s));
+    const best = all.length ? Math.max(...all) : null;
+    const avgOf = (a) => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+    const wk = avgOf(pts.slice(-7).map((p) => p.avg)), pw = avgOf(pts.slice(-14, -7).map((p) => p.avg));
+    const trend = wk != null && pw != null ? (wk - pw >= 0 ? `▲ ${wk - pw} vs the week before` : `▼ ${pw - wk} vs the week before`) : "";
+    let chart = "";
+    if (pts.length) {
+      const W = 320, H = 110, px = (i) => pts.length === 1 ? W / 2 : 8 + i * (W - 16) / (pts.length - 1), py = (v) => H - 8 - v * (H - 16) / 100;
+      const line = pts.map((p, i) => `${i ? "L" : "M"}${px(i).toFixed(1)} ${py(p.avg).toFixed(1)}`).join("");
+      const lbl = (k) => { const d = new Date(k + "T12:00"); return d.toLocaleDateString([], { month: "short", day: "numeric" }); };
+      chart = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Daily average score">
+        ${[25, 50, 75, 100].map((v) => `<line x1="0" x2="${W}" y1="${py(v)}" y2="${py(v)}" class="grid"/><text x="${W}" y="${py(v) - 2}" class="gl">${v}</text>`).join("")}
+        <path d="${line}" class="ln"/>
+        ${pts.map((p, i) => `<circle cx="${px(i)}" cy="${py(p.avg)}" r="3" class="dot"><title>${lbl(p.k)}: avg ${Math.round(p.avg)}, best ${p.best}</title></circle>`).join("")}
+      </svg><div class="scale" style="margin:2px 0 0"><span>${lbl(pts[0].k)}</span><span>${lbl(pts[pts.length - 1].k)}</span></div>`;
+    }
+    $("history").hidden = false;
+    $("history").innerHTML = `<h2>Your score over time</h2>
+      <div class="row" style="justify-content:space-around;margin:6px 0 10px">
+        <div><div class="big">${best ?? "—"}</div><div class="prog">personal best</div></div>
+        <div><div class="big">${wk ?? "—"}</div><div class="prog">7-day average</div></div>
+        <div><div class="big">${all.length}</div><div class="prog">drills done</div></div>
+      </div>
+      ${trend ? `<p class="hint" style="text-align:center;margin:0 0 8px">${trend}</p>` : ""}
+      ${chart}
+      ${worst ? `<p class="hint">Needs work: ${worst}</p>` : ""}`;
+  }
+  drawHistory();
+  if (window.speechSynthesis) speechSynthesis.getVoices();
+})();
+</script>
+</body>
+</html>
