@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#121016">
 <title>Oud Drill</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Music&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#121016;--card:#1B1820;--card2:#221E28;--line:rgba(255,255,255,.08);--ink:#F3EBDD;--mute:#9A9198;--gold:#E7B66B;--g:#57D9A3;--y:#E7B66B;--r:#FF6747;--v:#C9A0FF}
 *{box-sizing:border-box}
@@ -64,6 +66,24 @@ td.n{font-weight:800}
 .chart .grid{stroke:rgba(255,255,255,.07)}.chart .gl{fill:var(--mute);font-size:8px;text-anchor:end}
 .chart .ln{fill:none;stroke:var(--v);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
 .chart .dot{fill:var(--bg);stroke:var(--v);stroke-width:2}
+.tabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:3px}
+.tabs button{flex:1;border:0;background:none;border-radius:11px;padding:10px;font-weight:800;font-size:.9em;color:var(--mute)}
+.tabs button[aria-selected=true]{background:var(--v);color:#1A0F24}
+#part1,#part2{display:flex;flex-direction:column;gap:14px}
+.staff{width:100%;max-width:360px;height:auto}
+.staff .l{stroke:var(--ink);stroke-width:1.4;opacity:.75}
+.staff .clef,.staff .acc{fill:var(--ink);font-family:"Noto Music","Apple Symbols","Segoe UI Symbol",serif}
+.staff .head{fill:var(--ink)}
+.staff .accl{stroke:var(--ink);stroke-width:2}.staff.ok .accl{stroke:var(--g)}.staff.bad .accl{stroke:var(--r)}
+.staff.ok .head,.staff.ok .acc{fill:var(--g)}.staff.bad .head,.staff.bad .acc{fill:var(--r)}
+.rtime{font:400 2em/1 Georgia,serif;font-variant-numeric:tabular-nums;min-height:1em}
+.rtime.ok{color:var(--g)}.rtime.bad{color:var(--r)}
+.answers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%}
+.answers button{border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:14px 4px;font-weight:800;font-size:1.02em;touch-action:manipulation}
+.answers button:active{transform:scale(.97)}
+.answers button.right{background:rgba(87,217,163,.2);border-color:var(--g)}
+.answers button.wrong{background:rgba(255,103,71,.2);border-color:var(--r)}
+.answers:empty{display:none}
 .foot{font-size:.72em;color:var(--mute);text-align:center}
 </style>
 </head>
@@ -73,7 +93,12 @@ td.n{font-weight:800}
     <div><h1>Oud Drill</h1><div class="sub">See the note, play it, see how close you were.</div></div>
     <div class="streak" id="streak"></div>
   </header>
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab1" aria-selected="true">Part 1 · Play</button>
+    <button type="button" role="tab" id="tab2" aria-selected="false">Part 2 · Read</button>
+  </nav>
 
+  <div id="part1">
   <section class="card stage" aria-live="polite">
     <div class="eyebrow" id="eyebrow">Ready</div>
     <div class="target" id="target">🎵</div>
@@ -103,6 +128,27 @@ td.n{font-weight:800}
   </section>
 
   <section class="card history" id="history" hidden></section>
+  </div>
+
+  <div id="part2" hidden>
+  <section class="card stage rstage" aria-live="polite">
+    <div class="eyebrow" id="rEyebrow">Name the note</div>
+    <svg id="staff" viewBox="0 0 300 150" class="staff" role="img" aria-label="Note on a staff"></svg>
+    <div class="rtime" id="rTime">&nbsp;</div>
+    <div class="answers" id="answers"></div>
+    <div class="row"><button class="go" id="rGo" type="button">Start reading</button><button class="go ghost" id="rStop" type="button" hidden>Stop</button></div>
+    <div class="prog" id="rProg"></div>
+  </section>
+  <section class="card" id="rSummary" hidden></section>
+  <section class="card settings">
+    <h2>Settings</h2>
+    <div class="opt"><span>Notes per round</span><div class="seg" id="rCount"></div></div>
+    <div class="opt"><span>Range</span><div class="seg" id="rRange"></div></div>
+    <div class="opt" style="display:block"><span>Notes to read</span><div class="notes" id="rNotes"></div>
+      <p class="hint">Tap the note's name as fast as you can. Your time counts from when the note appears; only correct answers count toward your average.</p></div>
+  </section>
+  <section class="card history" id="rHistory" hidden></section>
+  </div>
   <p class="foot">Microphone audio stays on this device. Results are saved in this browser only.</p>
 </main>
 
@@ -391,6 +437,175 @@ td.n{font-weight:800}
   }
   drawHistory();
   if (window.speechSynthesis) speechSynthesis.getVoices();
+
+  /* ================= Part 2 · Read ================= */
+  const tabs = (n) => {
+    $("tab1").setAttribute("aria-selected", n === 1); $("tab2").setAttribute("aria-selected", n === 2);
+    $("part1").hidden = n !== 1; $("part2").hidden = n !== 2; store.set("tab", n);
+  };
+  $("tab1").onclick = () => tabs(1); $("tab2").onclick = () => tabs(2);
+  tabs(store.get("tab", 1));
+
+  const rcfg = Object.assign({ count: 10, range: "staff", notes: DEF_NOTES }, store.get("rcfg", {}));
+  const saveR = () => store.set("rcfg", rcfg);
+  function rseg(el, opts, key, fmt) {
+    el.innerHTML = "";
+    for (const v of opts) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = fmt ? fmt(v) : v;
+      b.setAttribute("aria-pressed", rcfg[key] === v);
+      b.onclick = () => { rcfg[key] = v; saveR(); rseg(el, opts, key, fmt); };
+      el.appendChild(b);
+    }
+  }
+  rseg($("rCount"), [10, 20, 30], "count");
+  rseg($("rRange"), ["staff", "wide"], "range", (v) => (v === "staff" ? "On the staff" : "With ledger lines"));
+  function drawRNotes() {
+    const el = $("rNotes"); el.innerHTML = "";
+    for (const [n] of ALL) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = n;
+      b.setAttribute("aria-pressed", rcfg.notes.includes(n));
+      b.onclick = () => { rcfg.notes = rcfg.notes.includes(n) ? rcfg.notes.filter((x) => x !== n) : [...rcfg.notes, n]; if (!rcfg.notes.length) rcfg.notes = [n]; saveR(); drawRNotes(); };
+      el.appendChild(b);
+    }
+  }
+  drawRNotes();
+
+  // Treble clef. Diatonic step 0 = Mi4 (bottom line). Letter index: Do=0 … Si=6.
+  const LETTERS = ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"];
+  const ACC = { "♭": "\u{1D12D}", "♯": "\u{1D130}", "½♭": "\u{1D133}", "½♯": "\u{1D132}" };
+  const parse = (name) => { const [b, m] = name.split(" "); if (m) return { letter: b, acc: m }; const a = name.slice(-1); return (a === "♭" || a === "♯") && name.length > 2 ? { letter: name.slice(0, -1), acc: a } : { letter: name, acc: "" }; };
+  const stepOf = (li, oct) => (oct * 7 + li) - (4 * 7 + 2); // Mi4 -> 0
+  function placements(letter) {
+    const li = LETTERS.indexOf(letter), out = [];
+    const [lo, hi] = rcfg.range === "staff" ? [-1, 9] : [-4, 12]; // Re4..Sol5 on the staff; La3..Do6 wide
+    for (let oct = 3; oct <= 6; oct++) { const s = stepOf(li, oct); if (s >= lo && s <= hi) out.push(s); }
+    return out;
+  }
+  function drawStaff(step, acc, state) {
+    const top = 40, gap = 14, y = (s) => top + 4 * gap - s * gap / 2, x = 175;
+    let h = "";
+    for (let i = 0; i < 5; i++) h += `<line class="l" x1="20" x2="290" y1="${top + i * gap}" y2="${top + i * gap}"/>`;
+    h += `<text class="clef" x="22" y="${top + 3 * gap + 12}" font-size="78">\u{1D11E}</text>`;
+    if (step != null) {
+      for (let s = -2; s >= step; s -= 2) h += `<line class="l" x1="${x - 16}" x2="${x + 16}" y1="${y(s)}" y2="${y(s)}"/>`;
+      for (let s = 10; s <= step; s += 2) h += `<line class="l" x1="${x - 16}" x2="${x + 16}" y1="${y(s)}" y2="${y(s)}"/>`;
+      h += `<ellipse class="head" cx="${x}" cy="${y(step)}" rx="8.6" ry="6.2" transform="rotate(-20 ${x} ${y(step)})"/>`;
+      if (acc) {
+        const sym = acc.includes("♭") ? "♭" : "♯", ay = y(step);
+        h += `<text class="acc" x="${x - 32}" y="${ay + (sym === "♭" ? 7 : 9)}" font-size="${sym === "♭" ? 32 : 28}" font-family="Georgia,'Times New Roman',serif">${sym}</text>`;
+        if (acc.startsWith("½")) h += `<line class="accl" x1="${x - 34}" y1="${ay + 2}" x2="${x - 18}" y2="${ay - 8}"/>`; // slashed = half-flat/half-sharp
+      }
+    }
+    $("staff").innerHTML = h;
+    $("staff").setAttribute("class", "staff" + (state ? " " + state : ""));
+  }
+  drawStaff(null);
+
+  let rRunning = false, rAnswer = null;
+  function answerButtons(pool) {
+    const el = $("answers"); el.innerHTML = "";
+    for (const n of pool) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.dataset.n = n;
+      b.onpointerdown = (e) => { e.preventDefault(); rAnswer?.(n, b); };
+      b.onclick = () => rAnswer?.(n, b);
+      el.appendChild(b);
+    }
+  }
+  async function runRead() {
+    const pool = ALL.map(([n]) => n).filter((n) => rcfg.notes.includes(n));
+    answerButtons(pool);
+    rRunning = true; $("rGo").hidden = true; $("rStop").hidden = false; $("rSummary").hidden = true;
+    const res = []; let last = null;
+    for (let i = 0; i < rcfg.count && rRunning; i++) {
+      let name; do { name = pool[Math.floor(Math.random() * pool.length)]; } while (pool.length > 1 && name === last); last = name;
+      const { letter, acc } = parse(name), pl = placements(letter), step = pl[Math.floor(Math.random() * pl.length)];
+      $("rProg").textContent = `Note ${i + 1} of ${rcfg.count}`;
+      $("rTime").textContent = "\u00a0"; $("rTime").className = "rtime";
+      [...$("answers").children].forEach((b) => (b.className = ""));
+      drawStaff(step, acc);
+      const t0 = performance.now();
+      const ticker = setInterval(() => { $("rTime").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s"; }, 100);
+      const got = await new Promise((res) => { rAnswer = (n, btn) => { rAnswer = null; res({ n, btn, ms: performance.now() - t0 }); }; });
+      clearInterval(ticker);
+      if (!rRunning || !got.n) break;
+      const ok = got.n === name;
+      got.btn.className = ok ? "right" : "wrong";
+      if (!ok) [...$("answers").children].find((b) => b.dataset.n === name).className = "right";
+      drawStaff(step, acc, ok ? "ok" : "bad");
+      $("rTime").textContent = (got.ms / 1000).toFixed(2) + "s" + (ok ? "" : ` · it was ${name}`);
+      $("rTime").className = "rtime " + (ok ? "ok" : "bad");
+      res.push({ name, ok, ms: got.ms });
+      await new Promise((r) => setTimeout(r, ok ? 550 : 1400));
+    }
+    const was = rRunning; rRunning = false; rAnswer = null;
+    $("rGo").hidden = false; $("rStop").hidden = true; $("rProg").textContent = ""; $("answers").innerHTML = "";
+    $("rTime").textContent = "\u00a0"; $("rTime").className = "rtime"; drawStaff(null);
+    if (was && res.length) finishRead(res);
+  }
+  $("rGo").onclick = () => runRead();
+  $("rStop").onclick = () => { rRunning = false; rAnswer?.(null); };
+  // keyboard: 1–9 pick answer buttons in order
+  document.addEventListener("keydown", (e) => { if ($("part2").hidden || !rAnswer) return; const i = +e.key - 1; const b = $("answers").children[i]; if (b) rAnswer(b.dataset.n, b); });
+
+  function finishRead(res) {
+    const okr = res.filter((r) => r.ok), avg = okr.length ? okr.reduce((a, r) => a + r.ms, 0) / okr.length : null;
+    const acc = Math.round(100 * okr.length / res.length);
+    const hist = store.get("rhist", {}), k = todayKey();
+    const prevBest = Math.min(Infinity, ...Object.values(hist).flatMap((d) => (d.rounds || []).filter((x) => x.avg != null && x.acc >= 80).map((x) => x.avg)));
+    const day = hist[k] || { rounds: [], by: {} };
+    day.rounds.push({ avg, acc, n: res.length, t: Date.now() });
+    for (const r of res) { const b = (day.by[r.name] ||= { n: 0, ok: 0, ms: 0 }); b.n++; if (r.ok) { b.ok++; b.ms += r.ms; } }
+    hist[k] = day; store.set("rhist", hist);
+    const pb = avg != null && acc >= 80 && avg < prevBest;
+    const by = {}; for (const r of res) (by[r.name] ||= []).push(r);
+    const rows = Object.entries(by).map(([n, rs]) => { const g = rs.filter((r) => r.ok); return [n, g.length ? g.reduce((a, r) => a + r.ms, 0) / g.length : null, rs.length - g.length]; })
+      .sort((a, b) => (b[1] ?? 9e9) - (a[1] ?? 9e9))
+      .map(([n, t, miss]) => `<tr><td class="n">${n}</td><td>${t == null ? "—" : (t / 1000).toFixed(2) + "s"}</td><td class="tend">${miss ? miss + " wrong" : "✓"}</td></tr>`).join("");
+    $("rSummary").hidden = false;
+    $("rSummary").innerHTML = `<div class="eyebrow">Round complete</div>
+      <div class="scorebig">${avg == null ? "—" : (avg / 1000).toFixed(2)}<span>s avg</span></div>
+      <div class="prog" style="text-align:center">${pb ? "🏆 New personal best!" : prevBest < Infinity ? `Personal best: ${(prevBest / 1000).toFixed(2)}s` : "Your first round"}</div>
+      <div class="row" style="justify-content:space-around;margin:12px 0"><div><div class="big">${acc}%</div><div class="prog">correct</div></div><div><div class="big">${okr.length}<span style="font-size:.4em;color:var(--mute)">/${res.length}</span></div><div class="prog">right</div></div></div>
+      <table><tr><th>Note</th><th>Avg time</th><th></th></tr>${rows}</table>
+      <p class="hint">Personal bests only count rounds with at least 80% correct.</p>`;
+    drawRHistory();
+  }
+  function drawRHistory() {
+    const hist = store.get("rhist", {}), keys = Object.keys(hist).sort().filter((k) => hist[k].rounds?.length);
+    if (!keys.length) { $("rHistory").hidden = true; return; }
+    const pts = keys.slice(-30).map((k) => { const rs = hist[k].rounds.filter((r) => r.avg != null); const w = rs.reduce((a, r) => a + r.n, 0) || 1; return { k, avg: rs.length ? rs.reduce((a, r) => a + r.avg * r.n, 0) / w : null, acc: hist[k].rounds.reduce((a, r) => a + r.acc, 0) / hist[k].rounds.length }; }).filter((p) => p.avg != null);
+    const allR = keys.flatMap((k) => hist[k].rounds);
+    const good = allR.filter((r) => r.avg != null && r.acc >= 80);
+    const best = good.length ? Math.min(...good.map((r) => r.avg)) : null;
+    const avgOf = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+    const wk = avgOf(pts.slice(-7).map((p) => p.avg)), pw = avgOf(pts.slice(-14, -7).map((p) => p.avg));
+    const trend = wk != null && pw != null ? (wk <= pw ? `▼ ${((pw - wk) / 1000).toFixed(2)}s faster than the week before` : `▲ ${((wk - pw) / 1000).toFixed(2)}s slower than the week before`) : "";
+    const tot = {}; for (const k of keys) for (const [n, b] of Object.entries(hist[k].by || {})) { const t = (tot[n] ||= { n: 0, ok: 0, ms: 0 }); t.n += b.n; t.ok += b.ok; t.ms += b.ms; }
+    const slow = Object.entries(tot).filter(([, t]) => t.ok >= 3).sort((a, b) => b[1].ms / b[1].ok - a[1].ms / a[1].ok).slice(0, 3).map(([n, t]) => `${n} ${(t.ms / t.ok / 1000).toFixed(1)}s`).join(" · ");
+    let chart = "";
+    if (pts.length) {
+      const W = 320, H = 110, mx = Math.max(2000, ...pts.map((p) => p.avg)) * 1.1;
+      const px = (i) => pts.length === 1 ? W / 2 : 8 + i * (W - 16) / (pts.length - 1), py = (v) => 8 + v * (H - 16) / mx;
+      const lbl = (k) => new Date(k + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" });
+      const grid = [1000, 2000, 3000, 4000, 5000].filter((v) => v < mx);
+      chart = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Daily average reading time">
+        ${grid.map((v) => `<line x1="0" x2="${W}" y1="${py(v)}" y2="${py(v)}" class="grid"/><text x="${W}" y="${py(v) - 2}" class="gl">${v / 1000}s</text>`).join("")}
+        <path d="${pts.map((p, i) => `${i ? "L" : "M"}${px(i).toFixed(1)} ${py(p.avg).toFixed(1)}`).join("")}" class="ln"/>
+        ${pts.map((p, i) => `<circle cx="${px(i)}" cy="${py(p.avg)}" r="3" class="dot"><title>${lbl(p.k)}: ${(p.avg / 1000).toFixed(2)}s, ${Math.round(p.acc)}% correct</title></circle>`).join("")}
+      </svg><div class="scale" style="margin:2px 0 0"><span>${lbl(pts[0].k)}</span><span>${lbl(pts[pts.length - 1].k)}</span></div><p class="hint" style="margin-top:2px">Faster is higher on the chart.</p>`;
+    }
+    $("rHistory").hidden = false;
+    $("rHistory").innerHTML = `<h2>Your reading speed over time</h2>
+      <div class="row" style="justify-content:space-around;margin:6px 0 10px">
+        <div><div class="big">${best == null ? "—" : (best / 1000).toFixed(2) + "s"}</div><div class="prog">best round</div></div>
+        <div><div class="big">${wk == null ? "—" : (wk / 1000).toFixed(2) + "s"}</div><div class="prog">7-day average</div></div>
+        <div><div class="big">${allR.length}</div><div class="prog">rounds done</div></div>
+      </div>
+      ${trend ? `<p class="hint" style="text-align:center;margin:0 0 8px">${trend}</p>` : ""}
+      ${chart}
+      ${slow ? `<p class="hint">Slowest to read: ${slow}</p>` : ""}`;
+  }
+  drawRHistory();
 })();
 </script>
 </body>
