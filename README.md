@@ -1,6 +1,6 @@
 # Oud Drill
 
-Part 1 (Play): a fretless-intonation trainer for the oud — it shows and says a note, you play it, and it shows how many cents sharp or flat you were, with a score out of 100 tracked over time.
+Part 1 (Play): it shows and says a note; you play it on the oud. It waits until you hit it in tune (within ±10–25¢), shows how sharp or flat each try was, and times how long it took. Speed and first-pluck accuracy are tracked over time.
 
 Part 2 (Read): a note appears on a staff, you tap its name, and it tracks how fast you read over time.
 

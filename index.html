@@ -90,7 +90,7 @@ td.n{font-weight:800}
 <body>
 <main class="app">
   <header>
-    <div><h1>Oud Drill</h1><div class="sub">See the note, play it, see how close you were.</div></div>
+    <div><h1>Oud Drill</h1><div class="sub">Play it in tune, as fast as you can. Read it off the staff, as fast as you can.</div></div>
     <div class="streak" id="streak"></div>
   </header>
   <nav class="tabs" role="tablist">
@@ -102,13 +102,14 @@ td.n{font-weight:800}
   <section class="card stage" aria-live="polite">
     <div class="eyebrow" id="eyebrow">Ready</div>
     <div class="target" id="target">🎵</div>
-    <div class="win" id="win" hidden><i id="winbar"></i></div>
+    <div class="rtime" id="ptime">&nbsp;</div>
     <div class="meter" id="meter"><div class="zone2"></div><div class="zone"></div><div class="mid"></div><div class="needle" id="needle"></div></div>
     <div class="scale"><span>−50¢ flat</span><span>in tune</span><span>sharp +50¢</span></div>
     <div class="verdict" id="verdict"></div>
     <div class="heard" id="heard"></div>
     <div class="row">
       <button class="go" id="go" type="button">Start drill</button>
+      <button class="go ghost" id="skip" type="button" hidden>Skip note</button>
       <button class="go ghost" id="stop" type="button" hidden>Stop</button>
     </div>
     <div class="prog" id="prog"></div>
@@ -120,11 +121,11 @@ td.n{font-weight:800}
   <section class="card settings">
     <h2>Settings</h2>
     <div class="opt"><span>Notes per drill</span><div class="seg" id="optCount"></div></div>
-    <div class="opt"><span>Time to play</span><div class="seg" id="optWin"></div></div>
+    <div class="opt"><span>Counts as correct</span><div class="seg" id="optTol"></div></div>
     <div class="opt"><span>Say the note aloud</span><div class="seg" id="optSpeak"></div></div>
     <div class="opt"><span>Reference La</span><div class="seg" id="optRef"></div></div>
     <div class="opt" style="display:block"><span>Notes to practise</span><div class="notes" id="notes"></div>
-      <p class="hint">Score: 100 points per note within ±5¢, dropping to 0 at ±50¢; missed or wrong notes score 0. Any octave counts. ½♭ = half-flat (quarter tone), judged against the real quarter-tone pitch.</p></div>
+      <p class="hint">Each note waits until you play it within the "counts as correct" range, and times how long that takes. Any octave counts. ½♭ = half-flat (quarter tone), judged against the real quarter-tone pitch.</p></div>
   </section>
 
   <section class="card history" id="history" hidden></section>
@@ -169,7 +170,7 @@ td.n{font-weight:800}
     get(k, d) { try { const v = localStorage.getItem("oud." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem("oud." + k, JSON.stringify(v)); } catch {} },
   };
-  const cfg = Object.assign({ count: 10, win: 1.5, speak: true, ref: 440, notes: DEF_NOTES }, store.get("cfg", {}));
+  const cfg = Object.assign({ count: 10, tol: 15, speak: true, ref: 440, notes: DEF_NOTES }, store.get("cfg", {}));
   const saveCfg = () => store.set("cfg", cfg);
 
   /* ---------- settings UI ---------- */
@@ -183,7 +184,7 @@ td.n{font-weight:800}
     }
   }
   seg($("optCount"), [5, 10, 20], "count");
-  seg($("optWin"), [1, 1.5, 2, 3], "win", (v) => v + "s");
+  seg($("optTol"), [10, 15, 25], "tol", (v) => "±" + v + "¢");
   seg($("optSpeak"), [true, false], "speak", (v) => (v ? "On" : "Off"));
   seg($("optRef"), [440, 442, 432], "ref", (v) => v + " Hz");
   function drawNotes() {
@@ -261,7 +262,7 @@ td.n{font-weight:800}
   function beep(f, d) { try { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + 0.02); } catch {} }
 
   // Listen for one pluck: wait up to `win` s for an onset, then grade the steady part just after it.
-  async function listen(win, onTick) {
+  async function listen(win, onTick, aborted = () => false) {
     const sr = ac.sampleRate, start = performance.now();
     let floor = 0.004, lev = 0, onset = null; const pitches = [];
     // measure the current level (room noise, or a string still ringing) for a moment
@@ -269,6 +270,7 @@ td.n{font-weight:800}
     floor = Math.max(floor, lev);
     while (true) {
       await new Promise(requestAnimationFrame);
+      if (aborted()) return null;
       const t = (performance.now() - start) / 1000;
       an.getFloatTimeDomainData(buf);
       const { hz, rms } = detect(buf, sr);
@@ -284,12 +286,12 @@ td.n{font-weight:800}
         if (since > 520 || (rms < 0.006 && since > 250)) break;
       }
     }
-    if (pitches.length < 3) return { hz: 0 };
+    if (pitches.length < 3) return { hz: 0, at: onset };
     // keep the most consistent cluster (drop octave slips), then median
     pitches.sort((a, b) => a - b);
     const med = pitches[pitches.length >> 1];
     const keep = pitches.filter((p) => Math.abs(1200 * Math.log2(p / med)) < 60);
-    return { hz: keep[keep.length >> 1] };
+    return { hz: keep[keep.length >> 1], at: onset };
   }
 
   /* ---------- scoring ---------- */
@@ -312,6 +314,7 @@ td.n{font-weight:800}
     for (let i = 0; i < count; i++) { let p; do { p = pool[Math.floor(Math.random() * pool.length)]; } while (pool.length > 1 && p === last); seq.push(p); last = p; }
     return seq;
   }
+  let skipNote = false;
   async function run() {
     $("err").hidden = true; $("summary").hidden = true;
     try { await openMic(); } catch (e) {
@@ -320,81 +323,102 @@ td.n{font-weight:800}
       return;
     }
     if (ac.state === "suspended") await ac.resume();
-    running = true; $("go").hidden = true; $("stop").hidden = false;
+    running = true; $("go").hidden = true; $("stop").hidden = false; $("skip").hidden = false;
     const seq = pickSeq(cfg.count), res = [];
     for (let i = 0; i < seq.length && running; i++) {
       const [name, semi] = seq[i];
       $("prog").textContent = `Note ${i + 1} of ${seq.length}`;
       $("eyebrow").textContent = "Play"; $("target").textContent = name;
       $("verdict").textContent = ""; $("verdict").className = "verdict"; $("heard").textContent = ""; needle(null);
+      $("ptime").textContent = "\u00a0"; $("ptime").className = "rtime";
       await say(speakName(name));
       if (!running) break;
-      await sleep(cfg.speak ? 150 : 350);
+      await sleep(cfg.speak ? 120 : 300);
       beep(880, 0.06);
-      $("win").hidden = false; $("winbar").style.width = "0";
-      const r = await listen(cfg.win, (f) => { $("winbar").style.width = (100 - f * 100) + "%"; });
-      $("win").hidden = true;
-      if (!running) break;
-      if (!r) { $("verdict").textContent = "Too slow — no note heard"; $("verdict").className = "verdict m"; $("heard").textContent = "+0 pts"; res.push({ name, miss: true }); }
-      else if (!r.hz) { $("verdict").textContent = "Couldn't read that note — pluck a little louder"; $("verdict").className = "verdict m"; res.push({ name, miss: true }); }
-      else {
-        const c = Math.round(centsOff(r.hz, semi));
+      skipNote = false;
+      const t0 = performance.now();
+      const tick = setInterval(() => { $("ptime").textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s"; }, 100);
+      let tries = 0, first = null, done = null;
+      while (running && !skipNote) {
+        const r = await listen(Infinity, () => {}, () => !running || skipNote);
+        if (!r) break;
+        if (!r.hz) { $("verdict").textContent = "Couldn't read that — pluck again"; $("verdict").className = "verdict m"; continue; }
+        tries++;
+        const c = Math.round(centsOff(r.hz, semi)), wrong = Math.abs(c) > 100;
+        if (first == null) first = wrong ? null : c, first ??= 999;
+        $("heard").textContent = `try ${tries} · heard ${r.hz.toFixed(1)} Hz (${nearest(r.hz)})`;
+        if (wrong) { needle(null); $("verdict").textContent = `That was ${nearest(r.hz)} — try again`; $("verdict").className = "verdict r"; continue; }
         const cls = needle(c);
-        const word = Math.abs(c) <= 10 ? "In tune" : c > 0 ? "Sharp" : "Flat";
-        if (Math.abs(c) > 100) {
-          $("verdict").textContent = `Wrong note — that was ${nearest(r.hz)}`; $("verdict").className = "verdict r";
-        } else { $("verdict").textContent = `${word} ${c > 0 ? "+" : ""}${c}¢`; $("verdict").className = "verdict " + cls; }
-        $("heard").textContent = `+${noteScore(c)} pts · heard ${r.hz.toFixed(1)} Hz (${nearest(r.hz)})`;
-        res.push({ name, c });
-      $("prog").textContent = `Note ${i + 1} of ${seq.length} · score so far ${Math.round(res.reduce((a, x) => a + noteScore(x.c), 0) / res.length)}`;
+        if (Math.abs(c) <= cfg.tol) { done = { ms: r.at - t0, c }; break; }
+        $("verdict").textContent = `${c > 0 ? "Sharp +" : "Flat "}${c}¢ — ${c > 0 ? "come down" : "go up"} a little`; $("verdict").className = "verdict " + cls;
       }
-      await sleep(1300);
+      clearInterval(tick);
+      if (!running) break;
+      if (done) {
+        beep(1320, 0.08);
+        $("ptime").textContent = (done.ms / 1000).toFixed(2) + "s"; $("ptime").className = "rtime ok";
+        $("verdict").textContent = `✓ ${done.c > 0 ? "+" : ""}${done.c}¢ · ${tries === 1 ? "first try" : tries + " tries"}`; $("verdict").className = "verdict g";
+        res.push({ name, ms: done.ms, tries, first: first === 999 ? null : first, c: done.c });
+        await sleep(900);
+      } else {
+        $("ptime").textContent = "skipped"; $("ptime").className = "rtime bad";
+        res.push({ name, skipped: true, tries, first: first === 999 ? null : first });
+        await sleep(500);
+      }
     }
     const wasRunning = running;
-    running = false; $("go").hidden = false; $("stop").hidden = true; $("prog").textContent = ""; $("win").hidden = true;
+    running = false; $("go").hidden = false; $("stop").hidden = true; $("skip").hidden = true; $("prog").textContent = "";
     $("eyebrow").textContent = "Ready"; $("target").textContent = "🎵"; $("verdict").textContent = ""; $("heard").textContent = ""; needle(null);
+    $("ptime").textContent = "\u00a0"; $("ptime").className = "rtime";
     if (wasRunning && res.length) finish(res);
     closeMic();
   }
   $("go").onclick = () => { run(); };
+  $("skip").onclick = () => { skipNote = true; };
   $("stop").onclick = () => { running = false; try { speechSynthesis.cancel(); } catch {} };
 
   /* ---------- results ---------- */
   const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const sec = (ms) => (ms / 1000).toFixed(2) + "s";
   function finish(res) {
-    const hit = res.filter((r) => r.c != null && Math.abs(r.c) <= 100);
-    const avg = hit.length ? hit.reduce((a, r) => a + Math.abs(r.c), 0) / hit.length : null;
-    const inTune = hit.filter((r) => Math.abs(r.c) <= 10).length;
-    const by = {};
-    for (const r of res) { (by[r.name] ||= []).push(r); }
-    const score = Math.round(res.reduce((a, r) => a + noteScore(r.c), 0) / res.length);
+    const okr = res.filter((r) => !r.skipped);
+    const avg = okr.length ? okr.reduce((a, r) => a + r.ms, 0) / okr.length : null;
+    const firstTry = okr.filter((r) => r.tries === 1).length;
+    const score = Math.round(res.reduce((a, r) => a + noteScore(r.first), 0) / res.length); // accuracy of your first pluck
     const hist = store.get("hist", {});
-    const prevBest = Math.max(-1, ...Object.values(hist).flatMap((d) => (d.scores || []).map((x) => x.s)));
-    const k = todayKey(), prev = hist[k] || { drills: 0, notes: 0, inTune: 0, absSum: 0, graded: 0, by: {} };
-    prev.drills++; (prev.scores ||= []).push({ s: score, n: res.length, t: Date.now() }); prev.notes += res.length; prev.inTune += inTune; prev.absSum += hit.reduce((a, r) => a + Math.abs(r.c), 0); prev.graded += hit.length;
-    for (const r of hit) { const b = (prev.by[r.name] ||= { n: 0, sum: 0, abs: 0 }); b.n++; b.sum += r.c; b.abs += Math.abs(r.c); }
-    hist[k] = prev; store.set("hist", hist);
+    const prevBest = Math.min(Infinity, ...Object.values(hist).flatMap((d) => (d.scores || []).filter((x) => x.avg != null && !x.skips).map((x) => x.avg)));
+    const k = todayKey(), day = hist[k] || { drills: 0, notes: 0, inTune: 0, absSum: 0, graded: 0, by: {} };
+    day.drills++; day.notes += res.length;
+    (day.scores ||= []).push({ s: score, avg, ft: firstTry, skips: res.length - okr.length, n: res.length, t: Date.now() });
+    for (const r of res) {
+      const b = (day.by[r.name] ||= { n: 0, sum: 0, abs: 0 });
+      if (r.first != null) { b.n++; b.sum += r.first; b.abs += Math.abs(r.first); }
+      if (!r.skipped) { b.tn = (b.tn || 0) + 1; b.tms = (b.tms || 0) + r.ms; b.tries = (b.tries || 0) + r.tries; }
+    }
+    hist[k] = day; store.set("hist", hist);
+    const pb = avg != null && okr.length === res.length && avg < prevBest;
+    const by = {}; for (const r of res) (by[r.name] ||= []).push(r);
     const rows = Object.entries(by).map(([n, rs]) => {
-      const g = rs.filter((r) => r.c != null && Math.abs(r.c) <= 100);
-      if (!g.length) return `<tr><td class="n">${n}</td><td>—</td><td class="tend">missed</td></tr>`;
-      const s = g.reduce((a, r) => a + r.c, 0) / g.length, ab = g.reduce((a, r) => a + Math.abs(r.c), 0) / g.length;
-      const t = Math.abs(s) <= 8 ? "centred" : s > 0 ? `tends sharp (+${Math.round(s)}¢)` : `tends flat (${Math.round(s)}¢)`;
-      return `<tr><td class="n">${n}</td><td>${Math.round(ab)}¢</td><td class="tend">${t}</td></tr>`;
-    }).join("");
+      const g = rs.filter((r) => !r.skipped), t = g.length ? g.reduce((a, r) => a + r.ms, 0) / g.length : null;
+      const tr = g.length ? g.reduce((a, r) => a + r.tries, 0) / g.length : null;
+      const f = rs.filter((r) => r.first != null), sgn = f.length ? f.reduce((a, r) => a + r.first, 0) / f.length : null;
+      const tend = sgn == null ? "" : Math.abs(sgn) <= 8 ? "centred" : sgn > 0 ? `starts sharp (+${Math.round(sgn)}¢)` : `starts flat (${Math.round(sgn)}¢)`;
+      return [n, t, `<tr><td class="n">${n}</td><td>${t == null ? "skipped" : sec(t)}</td><td>${tr == null ? "—" : tr.toFixed(1)}</td><td class="tend">${tend}</td></tr>`];
+    }).sort((a, b) => (b[1] ?? 9e9) - (a[1] ?? 9e9)).map((x) => x[2]).join("");
     $("summary").hidden = false;
     $("summary").innerHTML = `<div class="eyebrow">Drill complete</div>
-      <div class="scorebig">${score}<span>/100</span></div>
-      <div class="prog" style="text-align:center">${prevBest < 0 ? "Your first score" : score > prevBest ? "🏆 New personal best!" : `Personal best: ${prevBest}`}</div>
+      <div class="scorebig">${avg == null ? "—" : (avg / 1000).toFixed(2)}<span>s avg</span></div>
+      <div class="prog" style="text-align:center">${pb ? "🏆 New personal best!" : prevBest < Infinity ? `Personal best: ${sec(prevBest)}` : "Your first timed drill"}</div>
       <div class="row" style="justify-content:space-around;margin:12px 0">
-        <div><div class="big">${inTune}<span style="font-size:.4em;color:var(--mute)">/${res.length}</span></div><div class="prog">within ±10¢</div></div>
-        <div><div class="big">${avg == null ? "—" : Math.round(avg) + "¢"}</div><div class="prog">average miss</div></div>
+        <div><div class="big">${firstTry}<span style="font-size:.4em;color:var(--mute)">/${res.length}</span></div><div class="prog">in tune first try</div></div>
+        <div><div class="big">${score}<span style="font-size:.4em;color:var(--mute)">/100</span></div><div class="prog">first-pluck accuracy</div></div>
       </div>
-      <table><tr><th>Note</th><th>Avg off</th><th>Tendency</th></tr>${rows}</table>`;
+      <table><tr><th>Note</th><th>Time</th><th>Tries</th><th>Tendency</th></tr>${rows}</table>
+      <p class="hint">Time runs from when the note appears until you pluck it within ±${cfg.tol}¢. Accuracy scores your first pluck of each note (100 within ±5¢, 0 at ±50¢ or a wrong note). Personal bests only count drills with no skipped notes.</p>`;
     drawHistory();
   }
   function drawHistory() {
     const hist = store.get("hist", {}), keys = Object.keys(hist).sort();
-    // streak
     let s = 0; const d = new Date();
     const key = (x) => x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
     if (!hist[key(d)]) d.setDate(d.getDate() - 1);
@@ -402,38 +426,42 @@ td.n{font-weight:800}
     $("streak").textContent = s ? `🔥 ${s}-day streak` : "";
     if (!keys.length) { $("history").hidden = true; return; }
     const tot = {};
-    for (const k of keys) for (const [n, b] of Object.entries(hist[k].by || {})) { const t = (tot[n] ||= { n: 0, sum: 0, abs: 0 }); t.n += b.n; t.sum += b.sum; t.abs += b.abs; }
+    for (const k of keys) for (const [n, b] of Object.entries(hist[k].by || {})) { const t = (tot[n] ||= { n: 0, sum: 0, abs: 0, tn: 0, tms: 0 }); t.n += b.n; t.sum += b.sum; t.abs += b.abs; t.tn += b.tn || 0; t.tms += b.tms || 0; }
     const worst = Object.entries(tot).filter(([, t]) => t.n >= 3 && t.abs / t.n > 10).sort((a, b) => b[1].abs / b[1].n - a[1].abs / a[1].n).slice(0, 3)
       .map(([n, t]) => `${n} ${t.sum / t.n > 0 ? "+" : ""}${Math.round(t.sum / t.n)}¢`).join(" · ");
-    // daily average score, last 30 days that have drills
-    const pts = keys.filter((k) => (hist[k].scores || []).length).slice(-30)
-      .map((k) => ({ k, avg: hist[k].scores.reduce((a, x) => a + x.s, 0) / hist[k].scores.length, best: Math.max(...hist[k].scores.map((x) => x.s)) }));
-    const all = keys.flatMap((k) => (hist[k].scores || []).map((x) => x.s));
-    const best = all.length ? Math.max(...all) : null;
-    const avgOf = (a) => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+    const slow = Object.entries(tot).filter(([, t]) => t.tn >= 3).sort((a, b) => b[1].tms / b[1].tn - a[1].tms / a[1].tn).slice(0, 3).map(([n, t]) => `${n} ${(t.tms / t.tn / 1000).toFixed(1)}s`).join(" · ");
+    const timed = (k) => (hist[k].scores || []).filter((x) => x.avg != null);
+    const pts = keys.filter((k) => timed(k).length).slice(-30).map((k) => { const r = timed(k), w = r.reduce((a, x) => a + x.n, 0) || 1; return { k, avg: r.reduce((a, x) => a + x.avg * x.n, 0) / w, acc: r.reduce((a, x) => a + x.s, 0) / r.length }; });
+    const all = keys.flatMap((k) => hist[k].scores || []);
+    const clean = all.filter((x) => x.avg != null && !x.skips);
+    const best = clean.length ? Math.min(...clean.map((x) => x.avg)) : null;
+    const avgOf = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
     const wk = avgOf(pts.slice(-7).map((p) => p.avg)), pw = avgOf(pts.slice(-14, -7).map((p) => p.avg));
-    const trend = wk != null && pw != null ? (wk - pw >= 0 ? `▲ ${wk - pw} vs the week before` : `▼ ${pw - wk} vs the week before`) : "";
+    const wkAcc = avgOf(pts.slice(-7).map((p) => p.acc));
+    const trend = wk != null && pw != null ? (wk <= pw ? `▼ ${((pw - wk) / 1000).toFixed(2)}s faster than the week before` : `▲ ${((wk - pw) / 1000).toFixed(2)}s slower than the week before`) : "";
     let chart = "";
     if (pts.length) {
-      const W = 320, H = 110, px = (i) => pts.length === 1 ? W / 2 : 8 + i * (W - 16) / (pts.length - 1), py = (v) => H - 8 - v * (H - 16) / 100;
-      const line = pts.map((p, i) => `${i ? "L" : "M"}${px(i).toFixed(1)} ${py(p.avg).toFixed(1)}`).join("");
-      const lbl = (k) => { const d = new Date(k + "T12:00"); return d.toLocaleDateString([], { month: "short", day: "numeric" }); };
-      chart = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Daily average score">
-        ${[25, 50, 75, 100].map((v) => `<line x1="0" x2="${W}" y1="${py(v)}" y2="${py(v)}" class="grid"/><text x="${W}" y="${py(v) - 2}" class="gl">${v}</text>`).join("")}
-        <path d="${line}" class="ln"/>
-        ${pts.map((p, i) => `<circle cx="${px(i)}" cy="${py(p.avg)}" r="3" class="dot"><title>${lbl(p.k)}: avg ${Math.round(p.avg)}, best ${p.best}</title></circle>`).join("")}
-      </svg><div class="scale" style="margin:2px 0 0"><span>${lbl(pts[0].k)}</span><span>${lbl(pts[pts.length - 1].k)}</span></div>`;
+      const W = 320, H = 110, mx = Math.max(3000, ...pts.map((p) => p.avg)) * 1.1;
+      const px = (i) => pts.length === 1 ? W / 2 : 8 + i * (W - 16) / (pts.length - 1), py = (v) => 8 + v * (H - 16) / mx;
+      const lbl = (k) => new Date(k + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" });
+      const grid = [1000, 2000, 3000, 5000, 8000].filter((v) => v < mx);
+      chart = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Daily average time to play the note in tune">
+        ${grid.map((v) => `<line x1="0" x2="${W}" y1="${py(v)}" y2="${py(v)}" class="grid"/><text x="${W}" y="${py(v) - 2}" class="gl">${v / 1000}s</text>`).join("")}
+        <path d="${pts.map((p, i) => `${i ? "L" : "M"}${px(i).toFixed(1)} ${py(p.avg).toFixed(1)}`).join("")}" class="ln"/>
+        ${pts.map((p, i) => `<circle cx="${px(i)}" cy="${py(p.avg)}" r="3" class="dot"><title>${lbl(p.k)}: ${(p.avg / 1000).toFixed(2)}s, accuracy ${Math.round(p.acc)}</title></circle>`).join("")}
+      </svg><div class="scale" style="margin:2px 0 0"><span>${lbl(pts[0].k)}</span><span>${lbl(pts[pts.length - 1].k)}</span></div><p class="hint" style="margin-top:2px">Faster is higher on the chart.</p>`;
     }
     $("history").hidden = false;
-    $("history").innerHTML = `<h2>Your score over time</h2>
+    $("history").innerHTML = `<h2>Your speed over time</h2>
       <div class="row" style="justify-content:space-around;margin:6px 0 10px">
-        <div><div class="big">${best ?? "—"}</div><div class="prog">personal best</div></div>
-        <div><div class="big">${wk ?? "—"}</div><div class="prog">7-day average</div></div>
-        <div><div class="big">${all.length}</div><div class="prog">drills done</div></div>
+        <div><div class="big">${best == null ? "—" : sec(best)}</div><div class="prog">best drill</div></div>
+        <div><div class="big">${wk == null ? "—" : sec(wk)}</div><div class="prog">7-day average</div></div>
+        <div><div class="big">${wkAcc == null ? "—" : Math.round(wkAcc)}</div><div class="prog">7-day accuracy</div></div>
       </div>
       ${trend ? `<p class="hint" style="text-align:center;margin:0 0 8px">${trend}</p>` : ""}
       ${chart}
-      ${worst ? `<p class="hint">Needs work: ${worst}</p>` : ""}`;
+      ${slow ? `<p class="hint">Slowest to find: ${slow}</p>` : ""}
+      ${worst ? `<p class="hint">First pluck tends off on: ${worst}</p>` : ""}`;
   }
   drawHistory();
   if (window.speechSynthesis) speechSynthesis.getVoices();
