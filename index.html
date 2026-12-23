@@ -84,6 +84,41 @@ td.n{font-weight:800}
 .answers button.right{background:rgba(87,217,163,.2);border-color:var(--g)}
 .answers button.wrong{background:rgba(255,103,71,.2);border-color:var(--r)}
 .answers:empty{display:none}
+.sess{padding:12px}
+.go.wide{width:100%}
+.go.sm{padding:8px 12px;font-size:.85em;font-weight:700;display:inline-block;cursor:pointer}
+.picks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.picks button{border:1px solid var(--line);background:var(--card2);border-radius:14px;padding:14px 6px;display:flex;flex-direction:column;gap:4px;align-items:center}
+.picks b{font:400 1.6em/1 Georgia,serif;color:var(--v)}.picks span{font-size:.72em;color:var(--mute);text-align:center}
+.sessb{margin-top:10px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;font-size:.9em;color:var(--ink)}
+.pcard h3,.quiz h3,.hp h3{margin:2px 0 4px;font:400 1.5em/1.15 Georgia,serif}
+.pc-head{margin-bottom:6px}
+.pc-staffwrap{background:#F6F1E7;border-radius:12px;padding:4px 2px;margin:8px 0}
+.pstaff{width:100%;height:auto;display:block}
+.pstaff .l{stroke:#2A2530;stroke-width:1}.pstaff .bl{stroke:#2A2530;stroke-width:1.2}
+.pstaff .clef,.pstaff .rest{fill:#1A1620;font-family:"Noto Music","Apple Symbols","Segoe UI Symbol",serif}
+.pstaff .ts{fill:#1A1620;font:700 14px Georgia,serif}.pstaff .bn{fill:#6b6470;font:italic 9px Georgia,serif}
+.pstaff .acc{fill:#1A1620}.pstaff .accl{stroke:#1A1620;stroke-width:1.6}
+.pstaff .head{fill:#1A1620;stroke:#1A1620;stroke-width:1.2}.pstaff .head.hollow{fill:#F6F1E7;stroke-width:1.6}
+.pstaff .head.ok{fill:#1E9E63;stroke:#1E9E63}.pstaff .head.bad{fill:#D6452A;stroke:#D6452A}
+.pstaff .stem{stroke:#1A1620;stroke-width:1.2}.pstaff .beam{stroke:#1A1620;stroke-width:3.4}
+.pstaff .dot{fill:#1A1620}.pstaff .tie{fill:none;stroke:#1A1620;stroke-width:1.1}
+.pstaff .hlr{fill:rgba(201,160,255,.38)}
+.pstaff .tmark.ok{fill:#1E9E63}.pstaff .tmark.late{fill:#E7A33B}
+.pc-count{font:400 4em/1 Georgia,serif;text-align:center;color:var(--v)}
+.pc-tuner{display:flex;align-items:center;gap:10px}.pc-tuner .meter{flex:1}.meter.sm{height:26px}
+.pc-note{font-size:.85em;color:var(--mute);min-width:90px;text-align:right;font-variant-numeric:tabular-nums}
+.pc-btns{margin-top:10px}
+.quiz{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;background:var(--card2)}
+.quiz.done{opacity:.6}.quiz .answers{grid-template-columns:1fr 1fr}.quiz .answers button{font-size:.88em;padding:12px 4px}
+.qres{text-align:center;font-weight:700;min-height:1.2em;margin:8px 0 0}
+.hp{text-align:center}
+.lesson{margin-top:12px}.lesson .eyebrow{margin-bottom:6px}
+.pitem{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:10px 12px;margin-bottom:6px}
+.pitem span{font-size:.75em;color:var(--mute)}
+.chart .ln2{stroke:var(--gold)}.chart .dot2{stroke:var(--gold)}
+.legend{display:flex;gap:16px;justify-content:center;font-size:.75em;color:var(--mute);margin-top:4px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}.lg1{background:var(--v)}.lg2{background:var(--gold)}
 .foot{font-size:.72em;color:var(--mute);text-align:center}
 </style>
 </head>
@@ -93,9 +128,22 @@ td.n{font-weight:800}
     <div><h1>Oud Drill</h1><div class="sub">Play it in tune, as fast as you can. Read it off the staff, as fast as you can.</div></div>
     <div class="streak" id="streak"></div>
   </header>
+  <section class="card sess">
+    <button class="go wide" id="sessGo" type="button">Start today's session ▸</button>
+    <div id="sessPick" hidden>
+      <p class="hint" style="text-align:center;margin:10px 0 8px">How much time do you have?</p>
+      <div class="picks">
+        <button type="button" data-m="2"><b>2 min</b><span>Play + Read</span></button>
+        <button type="button" data-m="5"><b>5 min</b><span>Play + Read + 3 pieces</span></button>
+        <button type="button" data-m="20"><b>20 min</b><span>Double drills + 6 pieces</span></button>
+      </div>
+    </div>
+    <div id="sessBanner" class="sessb" hidden></div>
+  </section>
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" id="tab1" aria-selected="true">Part 1 · Play</button>
     <button type="button" role="tab" id="tab2" aria-selected="false">Part 2 · Read</button>
+    <button type="button" role="tab" id="tab3" aria-selected="false">Pieces</button>
   </nav>
 
   <div id="part1">
@@ -149,6 +197,12 @@ td.n{font-weight:800}
       <p class="hint">Tap the note's name as fast as you can. Your time counts from when the note appears; only correct answers count toward your average.</p></div>
   </section>
   <section class="card history" id="rHistory" hidden></section>
+  </div>
+  <div id="part3" hidden>
+    <div id="sessPieces" hidden></div>
+    <section class="card pcard" id="pPlayer" hidden></section>
+    <section class="card settings" id="pLib"></section>
+    <section class="card history" id="pProg" hidden></section>
   </div>
   <p class="foot">Microphone audio stays on this device. Results are saved in this browser only.</p>
 </main>
@@ -468,10 +522,10 @@ td.n{font-weight:800}
 
   /* ================= Part 2 · Read ================= */
   const tabs = (n) => {
-    $("tab1").setAttribute("aria-selected", n === 1); $("tab2").setAttribute("aria-selected", n === 2);
-    $("part1").hidden = n !== 1; $("part2").hidden = n !== 2; store.set("tab", n);
+    [1, 2, 3].forEach((k) => { $("tab" + k).setAttribute("aria-selected", n === k); $("part" + k).hidden = n !== k; });
+    store.set("tab", n);
   };
-  $("tab1").onclick = () => tabs(1); $("tab2").onclick = () => tabs(2);
+  $("tab1").onclick = () => tabs(1); $("tab2").onclick = () => tabs(2); $("tab3").onclick = () => tabs(3);
   tabs(store.get("tab", 1));
 
   const rcfg = Object.assign({ count: 10, range: "staff", notes: DEF_NOTES }, store.get("rcfg", {}));
@@ -634,7 +688,10 @@ td.n{font-weight:800}
       ${slow ? `<p class="hint">Slowest to read: ${slow}</p>` : ""}`;
   }
   drawRHistory();
+  window.OUD = { run, runRead, tabs, cfg, rcfg, store, todayKey };
 })();
 </script>
+<script src="pieces.js"></script>
+<script src="session.js"></script>
 </body>
 </html>
